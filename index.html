@@ -237,14 +237,19 @@
   /* The meter, in the gap between the clef and the first note. Built from the
      three strokes a child writes, so the sign on the board and the sign on the
      screen are the same shape. */
-  #timeSig line{stroke:var(--ink);stroke-width:26;stroke-linecap:round;}
+  #timeSig line,#timeSig path{stroke:var(--ink);stroke-width:26;
+                              stroke-linecap:round;stroke-linejoin:round;fill:none;}
   /* in the drawing lesson the meter waits for its own step, like the clef */
   #timeSig{transition:opacity .45s ease;}
   #app[data-mode="draw"] #timeSig{opacity:0;}
   #app[data-mode="draw"][data-draw="3"] #timeSig,
   #app[data-mode="draw"][data-draw="4"] #timeSig{opacity:1;}
+  /* a value the meter cannot hold is shown as out of reach, not hidden: the
+     class sees that a whole note is too long for a bar of three */
+  .tempo button:disabled{opacity:.3;cursor:default;}
   #timeGuide{display:none;}
-  #timeGuide line{stroke:var(--fill);stroke-width:26;stroke-linecap:round;
+  #timeGuide line,#timeGuide path{stroke:var(--fill);stroke-width:26;
+                  stroke-linecap:round;stroke-linejoin:round;fill:none;
                   stroke-dasharray:13 15;}
   /* the drawing lesson is about the staff and the clef, not about measures */
   #app[data-mode="draw"] #barline{display:none;}
@@ -1087,6 +1092,34 @@
   #read.squat .pill{font-size:14px;padding:.35em .9em;}
   #read.squat .tempo button{font-size:14px;}
   #read.squat .rchip{font-size:13px;padding:2px 10px;}
+  /* one line on its own. A class reads it from the back of the room, so it
+     takes the whole width, and the other lines are not there to hold it
+     small. Width first and height after it: with two lines on the screen
+     the height is what decides, and the line never reaches the edges. */
+  @media screen{
+  #read.focus .rline{display:none;}
+  #read.focus .rline.solo{display:flex;}
+  #read.focus .rsheet{max-width:none;}
+  #read.focus .rstaff{width:100%;height:auto;max-width:none;max-height:100%;}
+  #read.focus .rhint{display:none;}
+  .rsolo{display:none;}
+  #read.focus .rsolo{display:inline-flex;}
+  /* while the clicker reads, the number at the side is one more thing to
+     look at and nothing to read. The line is what the class is on. */
+  #read.playing .rnum{display:none;}
+  }
+  /* the music button of the lesson, inside the reading sheet: the class
+     copies the line onto the board, and something plays while they do */
+  #rMusic{display:inline-flex;align-items:center;justify-content:center;
+          background:var(--blue);padding:.5rem;width:3rem;height:3rem;border-radius:50%;}
+  #rMusic.live{background:var(--teal);}
+  #rMusic svg{width:1.6rem;height:1.6rem;fill:none;stroke:var(--white);stroke-width:2.2;
+              stroke-linecap:round;stroke-linejoin:round;}
+  #rMusic .cup{fill:var(--white);stroke:none;}
+  #rMusic .stop{fill:var(--white);stroke:none;}
+  #rMusic .stop,
+  #rMusic.live .phones{display:none;}
+  #rMusic.live .stop{display:block;}
 
   @media print{
     @page{size:A4 portrait;margin:9mm;}
@@ -1195,7 +1228,7 @@
 
       <g id="guideLines"></g>
       <g id="lines"></g>
-      <line id="barline"></line>
+      <g id="barline"></g>
       <g id="clefDrawing">
         <path id="clefGuidePath"></path>
         <path id="clefInk"></path>
@@ -1285,6 +1318,8 @@
       </svg>
     </button>
     <button id="btnExit" class="pill dim">חֲזָרָה</button>
+    <button id="btnMeter" class="pill" type="button" title="מִשְׁקָל">4/4</button>
+    <button id="btnBars" class="pill" type="button" title="מִסְפַּר תֵּיבוֹת">תֵּיבוֹת: 2</button>
     <div class="tempo" id="value" role="group" aria-label="מֶשֶׁךְ הַתָּו">
       <button data-val="quarter" aria-pressed="true">רֶבַע</button>
       <button data-val="half"    aria-pressed="false">חֲצִי</button>
@@ -1375,7 +1410,19 @@
         <button data-bpm="750"  aria-pressed="false">בֵּינוֹנִי</button>
         <button data-bpm="600"  aria-pressed="false">מָהִיר</button>
       </div>
-      <button id="rTones" class="rchip on" type="button">עִם הַצְּלִילִים</button>
+      <button id="rMusic" class="pill" type="button"
+              aria-label="הַפְעָלַת מוּזִיקָה" title="מוּזִיקָה">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <g class="phones">
+            <path d="M4 14.5v-2.5a8 8 0 0 1 16 0v2.5"></path>
+            <rect class="cup" x="2.2" y="13" width="5.2" height="7.6" rx="2.4"></rect>
+            <rect class="cup" x="16.6" y="13" width="5.2" height="7.6" rx="2.4"></rect>
+          </g>
+          <rect class="stop" x="6" y="6" width="12" height="12" rx="2.6"></rect>
+        </svg>
+      </button>
+      <button id="rNext" class="pill rsolo" type="button">הַשּׁוּרָה הַבָּאָה</button>
+      <button id="rBack" class="pill dim rsolo" type="button">חֲזָרָה לַדַּף</button>
       <span class="rhint">אֶפְשָׁר לִלְחֹץ עַל מִסְפַּר הַשּׁוּרָה כְּדֵי לִקְרֹא אוֹתָהּ לְבַד</span>
     </div>
     <div class="rsheet" id="rsheet"></div>
@@ -1416,12 +1463,37 @@
      filling the top half of the staff and the lower one the bottom half, which
      is how a time signature is set. */
   var TS_X = 503, TS_W = 112;
+  /* each digit owns half the staff and stands a little shorter than its half.
+     Drawn to the full height two digits meet end to end and the meter reads
+     as a bar line standing in front of the first note. */
+  function digitBox(top){
+    var box = 2 * SPACE, h = box * 0.80;
+    return {h:h, t:top + (box - h) / 2, w:TS_W};
+  }
   function fourStrokes(cx, top){
-    var h = 2 * SPACE, w = TS_W;
+    var b = digitBox(top), h = b.h, w = b.w, t = b.t;
     var x  = cx - w / 2;
     var sx = x + w * 0.72;        /* where the upright stands */
-    var cy = top + h * 0.70;      /* and the crossbar crosses it */
-    return [[sx, top, x, cy], [x, cy, x + w, cy], [sx, top, sx, top + h]];
+    var cy = t + h * 0.70;        /* and the crossbar crosses it */
+    return [[sx, t, x, cy], [x, cy, x + w, cy], [sx, t, sx, t + h]];
+  }
+  /* a three is one movement, two bowls that meet in the middle, so the
+     drawing stage traces it the way a child writes it: without lifting */
+  function threePath(cx, top){
+    var b = digitBox(top), h = b.h, w = b.w, t = b.t, x = cx - w / 2;
+    function P(ax, ay){ return (x + ax * w).toFixed(1) + " " + (t + ay * h).toFixed(1); }
+    return "M " + P(0.07, 0.21) +
+           " C " + P(0.30, -0.05) + ", " + P(0.95, 0.05) + ", " + P(0.78, 0.33) +
+           " C " + P(0.68, 0.47) + ", " + P(0.52, 0.49) + ", " + P(0.40, 0.49) +
+           " C " + P(0.58, 0.49) + ", " + P(0.94, 0.56) + ", " + P(0.87, 0.78) +
+           " C " + P(0.79, 1.00) + ", " + P(0.21, 1.03) + ", " + P(0.05, 0.84);
+  }
+  /* the strokes of one digit, ready to be built */
+  function meterStrokes(d, cx, top){
+    if(d === 3){ return [{tag:"path", attrs:{d:threePath(cx, top)}}]; }
+    return fourStrokes(cx, top).map(function(k){
+      return {tag:"line", attrs:{x1:k[0], y1:k[1], x2:k[2], y2:k[3]}};
+    });
   }
   /* One space, as in print and as in every other lesson. A head wider than a
      space lies on the line above and the line below at once, and then the eye
@@ -1482,7 +1554,10 @@
        comes back in the CSS, and the V shortcut with it. */
     note: []
   };
-  var MAXN   = 8;      /* most notes one staff will hold */
+  var MAXN   = 12;     /* most notes one staff will hold: three bars of 4/4 */
+  /* the meter the lesson is in, and how many bars the row is made of. Both
+     are the teacher's to set, and both are saved with the row. */
+  var METER = 4, BARS = 2;
   var placed = [];     /* {key, dur} for each note on the staff, in reading order */
   var DUR    = "quarter";  /* what the next note will be: quarter · half · whole */
 
@@ -1604,10 +1679,12 @@
     /* the meter, rebuilt with the staff so it follows the lines */
     tsEl.innerHTML = "";
     tsGuide.innerHTML = "";
-    [LINES[0], LINES[2]].forEach(function(top){
-      fourStrokes(TS_X, top).forEach(function(k){
-        tsEl.appendChild(svg("line", {x1:k[0], y1:k[1], x2:k[2], y2:k[3]}));
-        tsGuide.appendChild(svg("line", {x1:k[0], y1:k[1], x2:k[2], y2:k[3]}));
+    /* the upper digit is the lesson's meter. The lower one is always a four:
+       the beat being counted is a quarter in both 4/4 and 3/4. */
+    [[LINES[0], METER], [LINES[2], 4]].forEach(function(pair){
+      meterStrokes(pair[1], TS_X, pair[0]).forEach(function(k){
+        tsEl.appendChild(svg(k.tag, k.attrs));
+        tsGuide.appendChild(svg(k.tag, k.attrs));
       });
     });
     LINES.forEach(function(y){
@@ -1624,25 +1701,22 @@
     var last  = vbW - 120;
     var span  = last - first;
     /* slots never move once chosen, so adding a note never shifts the ones before it */
-    maxSlots = Math.max(2, Math.min(MAXN, Math.floor(span / (D * 1.35)) + 1));
+    /* as many places as the meter and the number of bars call for, and never
+       more than fit between the clef and the edge of the staff */
+    maxSlots = Math.max(2, Math.min(METER * BARS, MAXN,
+                                    Math.floor(span / (D * 1.15)) + 1));
     xs = [];
     for(var i = 0; i < maxSlots; i++){ xs.push(first + (span / (maxSlots - 1)) * i); }
     centerX = first + span / 2;
     countEl.setAttribute("x", centerX);
 
-    /* halfway along the row: with eight places that is four beats a measure */
     var bar = document.getElementById("barline");
     if(maxSlots >= 2){
       var mid = Math.floor(maxSlots / 2);
-      var barX = (xs[mid - 1] + xs[mid]) / 2;
-      bar.setAttribute("x1", barX);
-      bar.setAttribute("x2", barX);
-      bar.setAttribute("y1", LINES[0]);
-      bar.setAttribute("y2", LINES[4]);
-      bar.style.display = "";
       /* clear of the bar line, one note to a measure */
       gameX  = (xs[0] + xs[mid - 1]) / 2;
       ghostX = (xs[mid] + xs[maxSlots - 1]) / 2;
+      placeBar();
     } else {
       bar.style.display = "none";
       gameX = centerX;
@@ -2109,10 +2183,132 @@
   }
 
   /* each press puts the next note down, left to right, the way music is read */
+  /* ---------------- four beats to a bar ---------------- */
+  /* The meter over the staff says 4/4, so the staff has to mean it. The row
+     holds two bars of four beats. A note longer than what is left of the bar
+     is not written at all: the lesson says how much room there is, which is
+     the thing the meter is there to teach. */
+  var BAR_BEATS = METER, STAFF_BEATS = METER * BARS;   /* kept in step below */
+  var BAR_LEFT = {
+    1: "נִשְׁאֲרָה בַּתֵּיבָה פְּעָמָה אַחַת",
+    2: "נִשְׁאֲרוּ בַּתֵּיבָה שְׁתֵּי פְּעָמוֹת",
+    3: "נִשְׁאֲרוּ בַּתֵּיבָה שָׁלוֹשׁ פְּעָמוֹת"
+  };
+  var BAR_TOO_LONG = "אֵין מָקוֹם בַּתֵּיבָה לְתָו אָרֹךְ יוֹתֵר";
+
+  function beatsUsed(){
+    var b = 0;
+    for(var i = 0; i < placed.length; i++){ b += beatsOf(placed[i]); }
+    return b;
+  }
+  /* true only if every bar of the row closes on four beats */
+  function fitsIn(list){
+    var b = 0;
+    for(var i = 0; i < list.length; i++){
+      var n = beatsOf(list[i]);
+      if((b % BAR_BEATS) + n > BAR_BEATS){ return false; }
+      b += n;
+      if(b > STAFF_BEATS){ return false; }
+    }
+    return true;
+  }
+  /* "" when the note may be written, otherwise what to say about it */
+  function roomFor(v){
+    var want = beatsOf({dur:v});
+    var used = beatsUsed();
+    /* the bar is asked first. A note that does not fit the bar is refused in
+       the bars own words, so "the staff is full" is only ever said when it is */
+    var left = BAR_BEATS - (used % BAR_BEATS);
+    if(want > left && used < STAFF_BEATS){ return BAR_LEFT[left]; }
+    if(used + want > STAFF_BEATS){ return "הַחַמְשָׁה מְלֵאָה"; }
+    return "";
+  }
+  /* which place the bar line stands after: the note that closes the fourth
+     beat. Before one gets there the line stands where quarters would put it,
+     so it only moves when a longer note really changes the count. */
+  function barSlot(b){
+    var target = b * BAR_BEATS, acc = 0;
+    for(var i = 0; i < placed.length; i++){
+      acc += beatsOf(placed[i]);
+      if(acc >= target){ return i + 1; }
+    }
+    return placed.length + (target - acc);
+  }
+  function placeBar(){
+    var bar = document.getElementById("barline");
+    if(!bar){ return; }
+    bar.innerHTML = "";
+    bar.style.display = "";
+    if(maxSlots < 2 || !xs.length || BARS < 2){ return; }
+    var gap = xs.length > 1 ? (xs[1] - xs[0]) : 200;
+    /* in a game the row is not the lesson's own: one line, in the middle,
+       where the game puts one note on each side of it */
+    var game = (typeof inGame === "function" && inGame());
+    var last = game ? 1 : BARS - 1;
+    for(var b = 1; b <= last; b++){
+      var j = game ? Math.floor(maxSlots / 2) : barSlot(b);
+      if(j < 1){ continue; }
+      var x = (j < xs.length) ? (xs[j - 1] + xs[j]) / 2 : xs[xs.length - 1] + gap / 2;
+      bar.appendChild(svg("line", {x1:x, y1:LINES[0], x2:x, y2:LINES[4],
+                                   "stroke-linecap":"round"}));
+    }
+  }
+  /* the meter or the number of bars has changed: the staff is rebuilt, and a
+     row that no longer fits is cut back to what the new meter allows */
+  /* what the staff can hold is places, not bars: twelve of them at the size
+     the note heads are. That is three bars of four beats, or four of three.
+     Sixteen places would leave no white at all between one head and the next. */
+  function maxBars(){ return Math.floor(MAXN / METER); }
+  function applyMeter(){
+    if(BARS > maxBars()){ BARS = maxBars(); }
+    BAR_BEATS = METER;
+    STAFF_BEATS = METER * BARS;
+    layout();
+    var keep = [];
+    for(var i = 0; i < placed.length; i++){
+      if(keep.length >= maxSlots){ break; }
+      if(!fitsIn(keep.concat([placed[i]]))){ break; }
+      keep.push(placed[i]);
+    }
+    var cut = placed.length - keep.length;
+    while(noteEls.length > keep.length){
+      var g = noteEls.pop();
+      if(g && g.parentNode){ g.parentNode.removeChild(g); }
+    }
+    placed.length = 0;
+    for(var j2 = 0; j2 < keep.length; j2++){ placed.push(keep[j2]); }
+    paintMeter();
+    afterNotesChanged();
+    if(cut){ flash("הַשּׁוּרָה הִתְקַצְּרָה לְפִי הַמִּשְׁקָל הֶחָדָשׁ"); }
+  }
+  function paintMeter(){
+    var m = document.getElementById("btnMeter");
+    var b = document.getElementById("btnBars");
+    if(m){ m.textContent = METER + "/4"; }
+    if(b){ b.textContent = "תֵּיבוֹת: " + BARS; }
+    /* four beats never fit in a bar of three */
+    var wh = document.querySelector('#value button[data-val="whole"]');
+    if(wh){
+      wh.disabled = (METER < 4);
+      if(wh.disabled && DUR === "whole"){
+        DUR = "half";
+        Array.prototype.forEach.call(document.querySelectorAll("#value button"), function(o){
+          o.setAttribute("aria-pressed", o.dataset.val === DUR ? "true" : "false");
+        });
+      }
+    }
+    if(b){ b.title = "מִסְפַּר תֵּיבוֹת, עַד " + maxBars(); }
+    if(typeof DRAW_STEPS !== "undefined" && DRAW_STEPS){
+      DRAW_STEPS[3] = "צַיְּרוּ אֶת הַמִּשְׁקָל " + METER + "/4";
+    }
+  }
+
   function addNote(value, silent, want){
     /* a button click passes an event here, so only a string counts as a value */
     var v = (typeof value === "string") ? value : DUR;
     if(placed.length >= maxSlots){ flash("הַחַמְשָׁה מְלֵאָה"); return; }
+    var why = roomFor(v);
+    if(why){ flash(why); return; }
     /* `want` is the gold note at work: any key may name its own note */
     var key = (want && NOTES[want]) ? want : LESSON, i = placed.length;
     placed.push({key:key, dur:v});
@@ -2128,6 +2324,7 @@
     btnReveal.textContent = "הוֹסָפַת הַתָּו";
     markDone("btnReveal");
     saveState();
+    placeBar();
     setStep(1);
     resetRun();
     if(app.dataset.piano === "1"){ drawWire(); }
@@ -2194,6 +2391,7 @@
 
   /* after any deletion: close the gaps, and put the lesson back in order */
   function afterNotesChanged(){
+    placeBar();
     noteEls.forEach(function(el, i){
       el.setAttribute("transform", "translate(" + xs[i] + "," + STEP_Y[el.dataset.note] + ")");
     });
@@ -2213,6 +2411,11 @@
   function setNoteValue(i, val){
     if(i < 0 || i >= placed.length){ return; }
     if(placed[i].dur === val){ return; }
+    /* the same rule when a note changes its length and not only when one
+       arrives: a quarter that turns into a whole overflows its bar too */
+    var want = placed.slice();
+    want[i] = {key:placed[i].key, dur:val};
+    if(!fitsIn(want)){ flash(BAR_TOO_LONG); clearSelection(); return; }
     stopClicker();
     placed[i].dur = val;
     var old = noteEls[i];
@@ -2377,7 +2580,7 @@
     var n = 0;
     var fire = function(){
       n++;
-      if(n <= 4){ showCount(n); tick(n === 1); }
+      if(n <= METER){ showCount(n); tick(n === 1); }
       else {
         clearInterval(countTimer); countTimer = null;
         hideCount();
@@ -2686,11 +2889,20 @@
     hintT = setTimeout(function(){ hintEl.classList.remove("show"); }, 2200);
   }
 
-  function advance(){ addNote(); }
   function back(){ removeNote(); }
 
   /* ---------------- wiring ---------------- */
   btnReveal.addEventListener("click", addNote);
+  document.getElementById("btnMeter").addEventListener("click", function(){
+    METER = (METER === 4) ? 3 : 4;
+    applyMeter();
+    saveState();
+  });
+  document.getElementById("btnBars").addEventListener("click", function(){
+    BARS = (BARS % maxBars()) + 1;
+    applyMeter();
+    saveState();
+  });
   btnClick.addEventListener("click", toggleClicker);
   btnPiano.addEventListener("click", togglePiano);
 
@@ -2727,7 +2939,7 @@
     /* while the reading sheet is up it owns the keys */
     if(rOpen){
       if(e.key === "Escape"){ if(rLive){ rStop(); } else { closeRead(); } return; }
-      if(e.key === " "){ e.preventDefault(); rStart(null); return; }
+      if(e.key === " "){ e.preventDefault(); rStart(rSolo >= 0 ? rSolo : null); return; }
       return;
     }
     if((e.key === "Delete" || e.key === "Backspace") && selIdx >= 0 && !inGame() && !inDraw()){
@@ -2759,7 +2971,6 @@
       return;
     }
     if(e.key === " "){ e.preventDefault(); toggleClicker(); }
-    else if(e.key === "ArrowLeft" || e.key === "PageDown"){ e.preventDefault(); advance(); }
     else if(e.key === "ArrowRight" || e.key === "PageUp"){ e.preventDefault(); back(); }
     else if(e.key === "s" || e.key === "S"){ openScreen("song"); }
     else if(e.key === "ArrowDown" || e.key === "ArrowUp" || e.key === "p" || e.key === "P"){
@@ -3044,10 +3255,20 @@
 
   /* step 3 — the meter. Six straight strokes: down, across, down, twice over.
      What is drawn is what stays, so there is no handover to a printed sign. */
-  function tsLines(){ return Array.prototype.slice.call(tsEl.querySelectorAll("line")); }
+  function tsLines(){ return Array.prototype.slice.call(tsEl.querySelectorAll("line,path")); }
   function tsLen(el){
+    if(el.tagName.toLowerCase() === "path"){ return el.getTotalLength(); }
     return Math.sqrt(Math.pow(el.x2.baseVal.value - el.x1.baseVal.value, 2) +
                      Math.pow(el.y2.baseVal.value - el.y1.baseVal.value, 2));
+  }
+  /* where the pen is, a part of the way along one stroke, straight or curved */
+  function tsAt(el, q){
+    if(el.tagName.toLowerCase() === "path"){
+      var p = el.getPointAtLength(el.getTotalLength() * q);
+      return [p.x, p.y];
+    }
+    return [el.x1.baseVal.value + (el.x2.baseVal.value - el.x1.baseVal.value) * q,
+            el.y1.baseVal.value + (el.y2.baseVal.value - el.y1.baseVal.value) * q];
   }
   function armTimeGuide(){
     tsGuide.style.display = "block";
@@ -3092,8 +3313,8 @@
       var local = t - k * (DUR + GAP);
       var q = Math.max(0, Math.min(1, local / DUR));
       var el = els[k];
-      markerAt(el.x1.baseVal.value + (el.x2.baseVal.value - el.x1.baseVal.value) * q,
-               el.y1.baseVal.value + (el.y2.baseVal.value - el.y1.baseVal.value) * q);
+      var pt = tsAt(el, q);
+      markerAt(pt[0], pt[1]);
       markerOn(local <= DUR);     /* the pen lifts between one stroke and the next */
       if(t < total && inDraw()){ drawRaf = requestAnimationFrame(step); }
       else { stopMarker(); tsGuide.style.display = ""; if(after){ after(); } }
@@ -3174,6 +3395,7 @@
     studyEl.currentTime = 0;
     btnMusic.setAttribute("aria-label", "הַפְעָלַת מוּזִיקָה");
     btnMusic.classList.remove("live");
+    paintMusic();
     musicNameEl.classList.remove("show");
     musicNameEl.textContent = "";
   }
@@ -3189,11 +3411,19 @@
       if(p && p.catch){ p.catch(function(){ flash("הַמּוּזִיקָה לֹא נִפְתְּחָה, נַסּוּ שׁוּב"); }); }
       btnMusic.setAttribute("aria-label", "עֲצִירַת הַמּוּזִיקָה");
       btnMusic.classList.add("live");
+      paintMusic();
     } else {
       stopMusic();
     }
   }
+  /* the reading sheet covers the whole screen, so it carries its own copy of
+     the button. One piece of music, two buttons that say the same thing. */
+  function paintMusic(){
+    var r = document.getElementById("rMusic");
+    if(r){ r.classList.toggle("live", btnMusic.classList.contains("live")); }
+  }
   btnMusic.addEventListener("click", toggleMusic);
+  document.getElementById("rMusic").addEventListener("click", toggleMusic);
   studyEl.addEventListener("ended", stopMusic);
   studyEl.addEventListener("error", function(){
     flash("הַמּוּזִיקָה לֹא נִטְעֲנָה, בִּדְקוּ אֶת הָאִינְטֶרְנֶט");
@@ -3661,6 +3891,7 @@
     clearStage();
     gameId = null;
     app.dataset.mode = "game";
+    placeBar();
     delete app.dataset.game;
     delete app.dataset.answered;
     btnG1.classList.remove("live");
@@ -3685,6 +3916,7 @@
     clearPeek();
     eyebrow.textContent = EYEBROW_HOME;
     restoreRow();
+    placeBar();
     headline.textContent = savedRow.length
       ? NOTES[savedRow[savedRow.length - 1].key].he : "מִי מַגִּיעַ לַחַמְשָׁה?";
     setStep(savedRow.length ? 1 : 0);
@@ -4217,6 +4449,8 @@
           notes: placed.map(function(p){ return {key:p.key, dur:p.dur}; }),
           done: done,
           value: DUR,
+          meter: METER,
+          bars: BARS,
           group: groupMode,
           pmode: pianoMode,
           free: freeOn,
@@ -4265,6 +4499,12 @@
       b.setAttribute("aria-pressed", Number(b.dataset.bpm) === bpmMs ? "true" : "false");
     });
 
+    if(s.meter === 3 || s.meter === 4){ METER = s.meter; }
+    if(s.bars >= 1 && s.bars <= 4){ BARS = s.bars; }
+    BAR_BEATS = METER;
+    STAFF_BEATS = METER * BARS;
+    paintMeter();
+    layout();
     if(Array.isArray(s.notes) && s.notes.length){
       gNotes.innerHTML = "";
       noteEls = [];
@@ -4277,6 +4517,7 @@
         gNotes.appendChild(g);
         noteEls.push(g);
       });
+      placeBar();
       if(placed.length){
         headline.textContent = NOTES[placed[0].key].he;
         btnReveal.textContent = "הוֹסָפַת הַתָּו";
@@ -4556,7 +4797,6 @@
   var rSheetEl = document.getElementById("rsheet");
   var rCountEl = document.getElementById("rcount");
   var rGoEl    = document.getElementById("rgo");
-  var rTonesEl = document.getElementById("rTones");
   /* two lines fill a projector screen at the size a class can read from the
      back of the room, and nothing has to scroll while they read */
   var R_ROWS = 2, R_BARS = 3, R_PER = 4, RX0 = 620;
@@ -4589,58 +4829,118 @@
     return out;
   }
 
+  var rSolo = -1, rLabel = 0;
+
+  /* one line, drawn whole. It is built the same way whether the sheet is
+     opening or the class has asked for another line in its place. */
+  function rMakeLine(r, label){
+    var line = [];
+    rLines[r] = line;
+    var wrap = document.createElement("div");
+    wrap.className = "rline";
+    /* the frame reaches left of the clef so the line's number has a place of
+       its own, and the staff lines start inside the clef: the clef is a
+       photograph that carries its own line segments, and a line that begins
+       to its right leaves those segments hanging on their own */
+    var s = svg("svg", {"class":"rstaff",
+      viewBox:"-110 55 " + (RX1 + 20 + 110) + " 1005",
+      preserveAspectRatio:"xMidYMid meet", "aria-hidden":"true"});
+    LINES.forEach(function(y){
+      s.appendChild(svg("line", {x1:165, y1:y, x2:RX1 + 10, y2:y,
+        stroke:"#000", "stroke-width":14}));
+    });
+    s.appendChild(svg("use", {href:"#clefWrap"}));
+    s.appendChild(svg("use", {href:"#timeSig"}));
+    /* a staff does not open with a bar line. Only the dividers between the
+       bars are drawn, and the one that closes the last of them, so nothing
+       stands in front of the first note asking to be explained. */
+    for(var b = 1; b <= R_BARS; b++){
+      var bx = RX0 + b * R_PER * RBW;
+      s.appendChild(svg("line", {x1:bx, y1:LINES[0], x2:bx, y2:LINES[4],
+        stroke:"#000", "stroke-width":7, "stroke-linecap":"round"}));
+    }
+    for(var b2 = 0; b2 < R_BARS; b2++){
+      var bar = rBar(), at = 0;
+      for(var i = 0; i < bar.length; i++){
+        var nb = beatsOf({dur:bar[i].dur});
+        var x = RX0 + b2 * R_PER * RBW + (at + nb / 2) * RBW;
+        at += nb;
+        var g = buildNote(bar[i].key, x, bar[i].dur);
+        g.classList.add("on");
+        s.appendChild(g);
+        line.push({el:g, key:bar[i].key, beats:nb, row:r});
+      }
+    }
+    var num = svg("text", {"class":"rnum", x:-45, y:605});
+    num.textContent = String(label);
+    s.appendChild(num);
+    var hit = svg("rect", {"class":"rhit", x:-110, y:300, width:150, height:460});
+    s.appendChild(hit);
+    function go(e){
+      e.preventDefault();
+      /* the line is already alone on the screen: its number is then the way
+         to ask for another one, which is what a class needs next */
+      if(rSolo === r){ rNewLine(); return; }
+      rFocus(r);
+      rStart(r);
+    }
+    num.addEventListener("click", go);
+    hit.addEventListener("click", go);
+    wrap.appendChild(s);
+    return wrap;
+  }
+
+  /* the line being read takes the screen, and keeps it when the clicker
+     stops: the class goes on looking at what it has just read */
+  function rFocus(r){
+    rSolo = r;
+    Array.prototype.forEach.call(rSheetEl.children, function(el, i){
+      el.classList.toggle("solo", i === r);
+    });
+    readEl.classList.add("focus");
+  }
+  function rFocusOff(quiet){
+    if(!quiet){ rStop(); }
+    rSolo = -1;
+    /* back on the sheet the lines are numbered by where they stand, so a
+       line that was read several times does not come back as a seven */
+    Array.prototype.forEach.call(rSheetEl.children, function(el, i){
+      el.classList.remove("solo");
+      var t = el.querySelector(".rnum");
+      if(t){ t.textContent = String(i + 1); }
+    });
+    rLabel = rSheetEl.children.length;
+    readEl.classList.remove("focus");
+  }
+  /* another line, in the place the one on the screen stands in. The number
+     counts on, so the class can hear how many lines it has read. */
+  function rNewLine(){
+    if(rSolo < 0){ return; }
+    rStop();
+    var old = rSheetEl.children[rSolo];
+    if(!old){ return; }
+    /* the number counts on from the one on the screen, so a class that has
+       read four lines sees a four and not a number out of nowhere */
+    var t = old.querySelector(".rnum");
+    var label = (Number(t && t.textContent) || rSolo + 1) + 1;
+    var wrap = rMakeLine(rSolo, label);
+    wrap.classList.add("solo");
+    rSheetEl.replaceChild(wrap, old);
+  }
+
   function rBuild(){
     rStop();
+    /* the sheet is read in the meter the lesson is in */
+    R_PER = METER;
+    RBW = (RX1 - RX0) / (R_BARS * R_PER);
+    rFocusOff(true);
     rSheetEl.innerHTML = "";
     rLines = [];
+    rLabel = 0;
     readEl.style.setProperty("--rows", R_ROWS);   /* the printed page divides by it */
     for(var r = 0; r < R_ROWS; r++){
-      var line = [];
-      rLines.push(line);
-      var wrap = document.createElement("div");
-      wrap.className = "rline";
-      /* the frame reaches left of the clef so the line's number has a place of
-         its own, and the staff lines start inside the clef: the clef is a
-         photograph that carries its own line segments, and a line that begins
-         to its right leaves those segments hanging on their own */
-      var s = svg("svg", {"class":"rstaff",
-        viewBox:"-110 55 " + (RX1 + 20 + 110) + " 1005",
-        preserveAspectRatio:"xMidYMid meet", "aria-hidden":"true"});
-      LINES.forEach(function(y){
-        s.appendChild(svg("line", {x1:165, y1:y, x2:RX1 + 10, y2:y,
-          stroke:"#000", "stroke-width":14}));
-      });
-      s.appendChild(svg("use", {href:"#clefWrap"}));
-      s.appendChild(svg("use", {href:"#timeSig"}));
-      for(var b = 0; b <= R_BARS; b++){
-        var bx = RX0 + b * R_PER * RBW;
-        s.appendChild(svg("line", {x1:bx, y1:LINES[0], x2:bx, y2:LINES[4],
-          stroke:"#000", "stroke-width":7, "stroke-linecap":"round"}));
-      }
-      for(var b2 = 0; b2 < R_BARS; b2++){
-        var bar = rBar(), at = 0;
-        for(var i = 0; i < bar.length; i++){
-          var n = beatsOf({dur:bar[i].dur});
-          var x = RX0 + b2 * R_PER * RBW + (at + n / 2) * RBW;
-          at += n;
-          var g = buildNote(bar[i].key, x, bar[i].dur);
-          g.classList.add("on");
-          s.appendChild(g);
-          line.push({el:g, key:bar[i].key, beats:n, row:r});
-        }
-      }
-      var num = svg("text", {"class":"rnum", x:-45, y:605});
-      num.textContent = String(r + 1);
-      s.appendChild(num);
-      var hit = svg("rect", {"class":"rhit", x:-110, y:300, width:150, height:460});
-      s.appendChild(hit);
-      (function(idx){
-        function go(e){ e.preventDefault(); rStart(idx); }
-        num.addEventListener("click", go);
-        hit.addEventListener("click", go);
-      })(r);
-      wrap.appendChild(s);
-      rSheetEl.appendChild(wrap);
+      rLabel++;
+      rSheetEl.appendChild(rMakeLine(r, rLabel));
     }
   }
 
@@ -4709,7 +5009,7 @@
     var n = 0;
     var fire = function(){
       n++;
-      if(n <= 4){ rCountEl.textContent = String(n); tick(n === 1); return; }
+      if(n <= METER){ rCountEl.textContent = String(n); tick(n === 1); return; }
       clearInterval(rTimer); rTimer = 0;
       rCountEl.textContent = "";
       rAt = -1; rLeft = 0;
@@ -4780,7 +5080,6 @@
 
   function openRead(){
     stopClicker();
-    stopMusic();
     closePiano();
     /* the speed buttons in here and the ones in the main row are one setting */
     Array.prototype.forEach.call(readEl.querySelectorAll(".tempo button"), function(b){
@@ -4807,8 +5106,10 @@
     document.getElementById("rSet").classList.toggle("dim", !on);
   });
   document.getElementById("rNew").addEventListener("click", rBuild);
+  document.getElementById("rNext").addEventListener("click", function(){ rNewLine(); });
+  document.getElementById("rBack").addEventListener("click", function(){ rFocusOff(); });
   document.getElementById("rPrint").addEventListener("click", function(){ window.print(); });
-  rGoEl.addEventListener("click", function(){ rStart(null); });
+  rGoEl.addEventListener("click", function(){ rStart(rSolo >= 0 ? rSolo : null); });
   document.getElementById("rStop").addEventListener("click", function(){ rStop(); });
   /* while it runs, a touch anywhere on the sheet stops it, and nothing else
      on the sheet answers: a child leaning on a line must not restart it */
@@ -4818,11 +5119,6 @@
     e.stopPropagation();
     rStop();
   }, true);
-  rTonesEl.addEventListener("click", function(){
-    rTones = !rTones;
-    rTonesEl.classList.toggle("on", rTones);
-    rTonesEl.textContent = rTones ? "עִם הַצְּלִילִים" : "בְּלִי הַצְּלִילִים";
-  });
 
   document.getElementById("btnQuiz").addEventListener("click", openQuiz);
   document.getElementById("qClose").addEventListener("click", closeQuiz);
