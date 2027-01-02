@@ -2936,6 +2936,9 @@
   });
 
   document.addEventListener("keydown", function(e){
+    /* a finger resting on a key makes the machine repeat it about thirty times a
+       second. Only a real press counts here, never the repeats */
+    if(e.repeat){ return; }
     /* while the reading sheet is up it owns the keys */
     if(rOpen){
       if(e.key === "Escape"){ if(rLive){ rStop(); } else { closeRead(); } return; }
